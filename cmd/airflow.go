@@ -154,6 +154,7 @@ func newDevRootCmd(platformCoreClient astroplatformcore.CoreClient, astroCoreCli
 		newAirflowBashCmd(),
 		newAirflowObjectRootCmd(),
 		newAirflowUpgradeTestCmd(platformCoreClient),
+		newAirflowListCmd(),
 	)
 	return cmd
 }
@@ -276,6 +277,16 @@ func newAirflowPSCmd() *cobra.Command {
 	return cmd
 }
 
+func newAirflowListCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "list",
+		Short: "List locally running Airflow environments",
+		Long:  "List locally running Airflow environments",
+		RunE:  airflowList,
+	}
+	return cmd
+}
+
 func newAirflowRunCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:                "run",
@@ -319,10 +330,9 @@ func newAirflowStopCmd() *cobra.Command {
 
 func newAirflowKillCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:      "kill",
+		Use:      "kill [project-name]",
 		Short:    "Kill all locally running Airflow containers",
 		Long:     "Kill all Airflow containers running on your local machine. This command permanently deletes all container data.",
-		PreRunE:  KillPreRunHook,
 		RunE:     airflowKill,
 		PostRunE: KillPostRunHook,
 	}
@@ -727,6 +737,19 @@ func airflowPS(cmd *cobra.Command, args []string) error {
 	return containerHandler.PS()
 }
 
+// List locally running Airflow environments
+func airflowList(cmd *cobra.Command, args []string) error {
+	// Silence Usage as we have now validated command input
+	cmd.SilenceUsage = true
+
+	containerHandler, err := containerHandlerInit("", "", "", "")
+	if err != nil {
+		return err
+	}
+
+	return containerHandler.List()
+}
+
 // Outputs logs for a development airflow cluster
 func airflowLogs(cmd *cobra.Command, args []string) error {
 	// default is to display all logs
@@ -767,7 +790,15 @@ func airflowKill(cmd *cobra.Command, args []string) error {
 	// Silence Usage as we have now validated command input
 	cmd.SilenceUsage = true
 
-	containerHandler, err := containerHandlerInit(config.WorkingPath, "", dockerfile, "")
+	var containerHandler airflow.ContainerHandler
+	var err error
+
+	if len(args) > 0 {
+		containerHandler, err = containerHandlerInit("", "", "", args[0])
+	} else {
+		containerHandler, err = containerHandlerInit(config.WorkingPath, "", dockerfile, "")
+	}
+
 	if err != nil {
 		return err
 	}
